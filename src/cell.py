@@ -47,7 +47,7 @@ class Cell():
         received_report["hop_count"] += 1
 
         for existing_report in self.known_reports.values():
-            if existing_report["report_id"] != received_report["report_id"]:
+            if existing_report["reporter_cell_id"] != received_report["reporter_cell_id"]:
                 if self.is_same_threat(existing_report, received_report):
                     existing_report["corroborated"] = True
                     received_report["corroborated"] = True
@@ -56,10 +56,15 @@ class Cell():
                         f"{existing_report['report_id']} and {received_report['report_id']}"
                     )
 
-                    sender_trust = self.trust_scores[sender_cell_id]
+                    reporter_id = received_report["reporter_cell_id"]
+
+                    if reporter_id not in self.trust_scores:
+                        self.trust_scores[reporter_id] = 0.5
+
+                    reporter_trust = self.trust_scores[reporter_id]
 
                     effective_support = (
-                        received_report["confidence"] * sender_trust
+                        received_report["confidence"] * reporter_trust
                     )
 
                     trust_increment = 0.05 * effective_support
@@ -525,43 +530,32 @@ class Cell():
 
 
 if __name__ == "__main__":
-    Cell_A = Cell("Cell_A")
-    Cell_B = Cell("Cell_B")
-    Cell_C = Cell("Cell_C")
-    Cell_D = Cell("Cell_D")
+    cell_a = Cell("Cell_A")
+    cell_b = Cell("Cell_B")
+    cell_c = Cell("Cell_C")
 
-    Cell_A.add_neighbour(Cell_B)
-    Cell_C.add_neighbour(Cell_B)
-    Cell_D.add_neighbour(Cell_B)
+    cell_a.create_report("R001", "port_scan", "192.168.1.50", 0.8, "40 ports scanned")
 
-    Cell_A.create_report(
-        "R001",
-        "port_scan",
-        "192.168.1.50",
-        0.8,
-        "40 ports contacted in 5 seconds",
-    )
+    cell_a.create_report("R002", "port_scan", "192.168.1.50", 0.7, "38 ports scanned")
 
-    Cell_C.create_report(
-        "R002",
-        "port_scan",
-        "192.168.1.50",
-        0.7,
-        "38 ports contacted in 5 seconds",
-    )
+    cell_c.create_report("R003", "port_scan", "192.168.1.50", 0.9, "45 ports scanned")
 
-    Cell_D.create_report(
-        "R003",
-        "port_scan",
-        "192.168.1.50",
-        0.6,
-        "35 ports contacted in 5 seconds",
-    )
+    print("\n--- TEST 1: Same Cell ---")
 
-    Cell_A.send_report("R001", Cell_B)
-    Cell_C.send_report("R002", Cell_B)
-    Cell_D.send_report("R003", Cell_B)
+    cell_a.send_report("R001", cell_b)
+    cell_a.send_report("R002", cell_b)
 
-    Cell_B.rebuild_all_threat_profiles()
+    print("R001 confidence:", cell_b.known_reports["R001"]["confidence"])
 
-    Cell_B.print_threat_profile("port_scan", "192.168.1.50")
+    assert cell_b.known_reports["R001"]["confidence"] == 0.8
+    assert not cell_b.known_reports["R001"]["corroborated"]
+
+    print("\n--- TEST 2: Different Cells ---")
+
+    cell_c.send_report("R003", cell_b)
+
+    print("R001 confidence:", cell_b.known_reports["R001"]["confidence"])
+
+    assert cell_b.known_reports["R001"]["confidence"] > 0.8
+
+    print("\nAll tests passed!")
